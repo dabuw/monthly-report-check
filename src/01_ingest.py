@@ -1,20 +1,17 @@
 """
-第 1 步：多源接入（ODS → 标准结构）
+Ingestion layer: raw region files -> one standard long table.
 
-四个地区四种模板，列名、月份格式、金额单位全都不一样。
-这一步要做的，就是把她变成长表一个标准结构：
+The four regions report in four different shapes: column names, month
+formats and amount units all differ. This module normalizes them into a
+single schema before anything downstream touches the data.
 
-  region_code | stat_month | item_code | item_std_name | direction
-  row_type(detail/total) | amount_wan | is_duplicate | is_null_amount | src_file
+Responsibilities:
+  1. column mapping   -- template descriptors instead of if/else branches
+  2. month parsing    -- "2026年01月" / "202601" / "2026-01" -> "2026-01"
+  3. unit conversion  -- HM reports yuan, the rest report wan yuan
+  4. de-dup / nulls   -- flagged, not dropped, so issues stay traceable
 
-四件事：
-  1. 字段映射   —— 不同列名 → 统一列名（用配置驱动，不是 if-else 堆起来）
-  2. 月份规范化 —— "2026年01月" / "2026-01" / "202601" → 统一 YYYY-MM
-  3. 单位换算   —— 哈密报的是"元"，其余是"万元"，统一到万元
-  4. 去重与空值 —— 打标记，不删行（和上一项目的原则一致）
-
-关键设计：**映射配置写成字典，不写 if 分支**。
-这样以后多一个地区，只加一条配置，不改代码。
+Output: data/clean/monthly_item.csv
 """
 from pathlib import Path
 
@@ -25,7 +22,7 @@ RAW = BASE / "data" / "raw"
 CLEAN = BASE / "data" / "clean"
 CLEAN.mkdir(parents=True, exist_ok=True)
 
-# ---------------- 每个地区的"模板描述" (配置驱动) ----------------
+# ---------------- per-region template descriptors ----------------
 TEMPLATES = {
     "tlf_2026.csv": {
         "region_code": "TLF",
@@ -46,7 +43,7 @@ TEMPLATES = {
             "amount": "amount_wan",
         },
         "month_fmt": "iso",     # 2026-01
-        "unit": "yuan",         # ← 单位是元，要 / 10000
+        "unit": "yuan",         # divided by 10000 on ingest
         "use_old_name": False,
     },
     "wlmq_2026.csv": {
@@ -75,7 +72,7 @@ TEMPLATES = {
 
 
 def norm_month(value: str, fmt: str) -> str:
-    """月份格式统一成 YYYY-MM"""
+    """Normalize a month value to YYYY-MM."""
     s = str(value).strip()
     if fmt == "cn":                      # 2026年01月
         s = s.replace("年", "-").replace("月", "")
@@ -88,7 +85,7 @@ def norm_month(value: str, fmt: str) -> str:
 
 def main() -> None:
     dim_item = pd.read_csv(BASE / "data" / "dim_item.csv")
-    # 标准名 / 旧名 → (标准名, 方向)  两张映射表
+    # standard name and legacy name -> (standard name, direction)
     name_map = {}
     for _, r in dim_item.iterrows():
         name_map[r["item_std_name"]] = (r["item_std_name"], r["direction"])
@@ -105,33 +102,33 @@ def main() -> None:
         df["stat_month"] = df["stat_month"].map(lambda v: norm_month(v, tpl["month_fmt"]))
         df["amount_wan"] = pd.to_numeric(df["amount_wan"], errors="coerce")
 
-        # 单位换算
+        # unit conversion
         if tpl["unit"] == "yuan":
             df["amount_wan"] = (df["amount_wan"] / 10000).round(2)
-            log.append(f"{fname}: 单位由【元】换算为【万元】({len(df)} 行)")
+            log.append(f"{fname}: converted yuan -> wan yuan ({len(df)} rows)")
 
-        # 地区编码以配置为准（防止上游把编码写错）
+        # region code comes from config, not from the file, to guard against upstream typos
         df["region_code"] = tpl["region_code"]
 
-        # 行类型：TOTAL 是合计行
+        # row type: TOTAL marks the reported total row
         df["row_type"] = (df["item_code"].astype(str).str.upper() == "TOTAL").map(
             {True: "total", False: "detail"}
         )
 
-        # 项目名标准化：用 item_code 查标准名，查不到再用名称映射
+        # resolve standard name by code, fall back to name mapping
         df["item_std_name"] = df["item_code"].map(code_map)
         missing = df["item_std_name"].isna() & (df["row_type"] == "detail")
         if missing.any():
             df.loc[missing, "item_std_name"] = df.loc[missing, "item_name_raw"].map(
                 lambda n: name_map.get(str(n).strip(), (None, None))[0]
             )
-            log.append(f"{fname}: {int(missing.sum())} 行名称未匹配编码，按名称映射补齐")
+            log.append(f"{fname}: {int(missing.sum())} rows had no code match, resolved by name")
 
         df["direction"] = df["item_code"].map(dir_map)
         df.loc[df["row_type"] == "total", "direction"] = df.loc[
             df["row_type"] == "total", "item_name_raw"
         ].map(lambda n: "income" if "收入" in str(n) else "expense")
-        # 合计行没有 item_code，名称直接用原文
+        # total rows carry no item_code; keep their raw label
         df.loc[df["row_type"] == "total", "item_std_name"] = df.loc[
             df["row_type"] == "total", "item_name_raw"
         ]
@@ -142,17 +139,17 @@ def main() -> None:
 
     all_df = pd.concat(frames, ignore_index=True)
 
-    # 去重：完全相同的业务行只留第一条，打标记
+    # de-duplicate: keep the first occurrence, flag the rest
     key = ["region_code", "stat_month", "item_code", "amount_wan"]
     dup_mask = all_df.duplicated(subset=key, keep="first")
     all_df["is_duplicate"] = dup_mask.astype(int)
     if dup_mask.any():
-        log.append(f"检测到重复行 {int(dup_mask.sum())} 行，保留首条并打标记")
+        log.append(f"duplicated rows: {int(dup_mask.sum())}, first kept, rest flagged")
 
-    # 空值
+    # null amounts
     all_df["is_null_amount"] = all_df["amount_wan"].isna().astype(int)
     if all_df["is_null_amount"].any():
-        log.append(f"检测到金额空值 {int(all_df['is_null_amount'].sum())} 行")
+        log.append(f"null amounts: {int(all_df['is_null_amount'].sum())} rows")
 
     cols = [
         "region_code", "stat_month", "item_code", "item_name_raw", "item_std_name",
@@ -162,12 +159,12 @@ def main() -> None:
     out = all_df[cols].sort_values(["region_code", "stat_month", "row_type", "item_code"])
     out.to_csv(CLEAN / "monthly_item.csv", index=False, encoding="utf-8", na_rep="\\N")
 
-    print("=== 接入日志 ===")
+    print("=== ingest log ===")
     for line in log:
         print(" -", line)
     print()
-    print(f"标准表行数: {len(out):,}  （明细 {int((out.row_type=='detail').sum()):,} / 合计 {int((out.row_type=='total').sum()):,}）")
-    print(f"输出: {CLEAN / 'monthly_item.csv'}")
+    print(f"rows: {len(out):,}  (detail {int((out.row_type == 'detail').sum()):,} / total {int((out.row_type == 'total').sum()):,})")
+    print(f"output: {CLEAN / 'monthly_item.csv'}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# 数据目录：全部由 src/00_gen_raw.py 生成，不提交
+data/
+
+# 本地学习笔记，不提交
+notes/

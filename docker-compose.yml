@@ -1,0 +1,16 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: report-check-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: report123
+      TZ: Asia/Shanghai
+    ports:
+      - "3308:3306"
+    command: >
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --local-infile=1
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+      - ./data:/data:ro

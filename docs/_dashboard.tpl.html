@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>月报数据看板</title>
+<script src="./vendor/echarts.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    background: #F5F6F7; color: #22201D; line-height: 1.5;
+    padding: 28px 22px 48px; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  .top { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 14px; margin-bottom: 20px; }
+  h1 { font-size: 22px; color: #1F3A5F; letter-spacing: .5px; }
+  .sub { font-size: 12.5px; color: #7A756D; margin-top: 4px; }
+  .filter { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5F5A53; }
+  select {
+    font: inherit; font-size: 13px; color: #22201D; cursor: pointer;
+    width: 128px;                       /* 固定宽度，箭头才不会离文字太远 */
+    padding: 6px 26px 6px 12px;
+    border: 1px solid #D9D5CD; border-radius: 8px;
+    appearance: none; -webkit-appearance: none;
+    background: #fff url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235F5A53' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center;
+    background-size: 10px 6px;
+  }
+  select:focus { outline: none; border-color: #2F6F5E; box-shadow: 0 0 0 3px rgba(47,111,94,.12); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+  .kpi { background: #fff; border: 1px solid #E6E3DD; border-radius: 12px; padding: 16px 18px; }
+  .kpi .v { font-size: 25px; font-weight: 700; color: #1F3A5F; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .kpi .v .u { font-size: 12px; font-weight: 500; color: #8A857D; margin-left: 3px; }
+  .kpi .l { font-size: 12px; color: #7A756D; margin-top: 2px; }
+  .kpi.warn .v { color: #B3372F; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .card { background: #fff; border: 1px solid #E6E3DD; border-radius: 12px; padding: 14px 16px 6px; }
+  .card h2 { font-size: 13px; font-weight: 600; color: #3A3733; margin-bottom: 2px; }
+  .card .hint { font-size: 11.5px; color: #96918A; margin-bottom: 6px; }
+  .chart { width: 100%; height: 260px; }
+  .foot { margin-top: 20px; font-size: 11.5px; color: #8A857D; line-height: 1.7;
+          background: #fff; border: 1px solid #E6E3DD; border-left: 3px solid #2F6F5E;
+          border-radius: 8px; padding: 12px 16px; }
+  .foot b { color: #2F6F5E; }
+  @media (max-width: 860px) { .kpis, .grid { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div>
+      <h1>月报数据看板</h1>
+      <div class="sub">4 个地区 · 2026 年 1–12 月 · 数据生成于 <span id="gen"></span></div>
+    </div>
+    <div class="filter">
+      <label for="regionSel">地区</label>
+      <select id="regionSel"></select>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="v"><span id="kIncome">–</span><span class="u">亿元</span></div><div class="l">收入合计</div></div>
+    <div class="kpi"><div class="v"><span id="kExpense">–</span><span class="u">亿元</span></div><div class="l">支出合计</div></div>
+    <div class="kpi"><div class="v"><span id="kBalance">–</span><span class="u">亿元</span></div><div class="l">收支差额</div></div>
+    <div class="kpi warn"><div class="v"><span id="kIssues">–</span><span class="u">条</span></div><div class="l">数据质量问题</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>月度收支趋势</h2>
+      <div class="hint">看季节性和年末集中支出的幅度</div>
+      <div id="cMonthly" class="chart"></div>
+    </div>
+    <div class="card">
+      <h2>各地区收支对比</h2>
+      <div class="hint">看规模差异，判断资源该往哪投</div>
+      <div id="cRegion" class="chart"></div>
+    </div>
+    <div class="card">
+      <h2>支出构成</h2>
+      <div class="hint">哪个支出科目占大头</div>
+      <div id="cItem" class="chart"></div>
+    </div>
+    <div class="card">
+      <h2>数据质量问题分布</h2>
+      <div class="hint">按地区和级别堆叠，红色优先处理</div>
+      <div id="cQuality" class="chart"></div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <b>口径：</b>数据源以万元存储，展示时统一换算为亿元；仅统计明细行（<code>row_type = 'detail'</code>），不含报送的合计行，避免重复计算；
+    <b>金额为空的行不计入金额</b>，这类问题由数据质量规则 R1 单独报出，不会被"算成 0"掩盖。
+    切换地区时，前两张图和支出构成会跟着变；质量分布图始终显示全部地区，因为它回答的是"该先修谁"。
+  </div>
+</div>
+
+<script>
+const DATA = __DATA__;
+
+const fmt = n => n.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+const yi = n => n / 10000;                                  // 万元 → 亿元
+const yiLabel = v => (v / 10000).toFixed(0) + '亿';
+const key = d => (d.d === 'income' ? 'income' : 'expense');
+
+// 初始化地区下拉
+const sel = document.getElementById('regionSel');
+sel.innerHTML = '<option value="ALL">全部地区</option>' +
+  DATA.regions.map(r => `<option value="${r}">${r}</option>`).join('');
+document.getElementById('gen').textContent = DATA.generated;
+
+const charts = {};
+function initChart(id) {
+  const el = document.getElementById(id);
+  const c = echarts.init(el);
+  charts[id] = c;
+  return c;
+}
+['cMonthly', 'cRegion', 'cItem', 'cQuality'].forEach(initChart);
+
+const AXIS = {
+  axisLine: { lineStyle: { color: '#E6E3DD' } },
+  axisLabel: { color: '#7A756D', fontSize: 11 },
+  splitLine: { lineStyle: { color: '#F1EFEA' } }
+};
+const BASE = { textStyle: { fontFamily: 'PingFang SC, sans-serif' }, color: ['#2F6F5E', '#B3372F', '#B57A18', '#1F3A5F'] };
+
+function rowsFor(region) {
+  return region === 'ALL' ? DATA.detail : DATA.detail.filter(d => d.r === region);
+}
+
+function aggMonthly(rows) {
+  const inc = {}, exp = {};
+  rows.forEach(d => {
+    const bucket = d.d === 'income' ? inc : exp;
+    bucket[d.m] = (bucket[d.m] || 0) + d.a;
+  });
+  return {
+    inc: DATA.months.map(m => +(inc[m] || 0).toFixed(2)),
+    exp: DATA.months.map(m => +(exp[m] || 0).toFixed(2))
+  };
+}
+
+function renderKPI(rows) {
+  const inc = rows.filter(d => d.d === 'income').reduce((s, d) => s + d.a, 0);
+  const exp = rows.filter(d => d.d === 'expense').reduce((s, d) => s + d.a, 0);
+  document.getElementById('kIncome').textContent = yi(inc).toFixed(1);
+  document.getElementById('kExpense').textContent = yi(exp).toFixed(1);
+  document.getElementById('kBalance').textContent = yi(inc - exp).toFixed(1);
+  document.getElementById('kIssues').textContent = DATA.issues.reduce((s, i) => s + i.c, 0);
+}
+
+function renderMonthly(region) {
+  const { inc, exp } = aggMonthly(rowsFor(region));
+  charts.cMonthly.setOption({
+    ...BASE,
+    tooltip: { trigger: 'axis', valueFormatter: v => yi(v).toFixed(2) + ' 亿元' },
+    legend: { data: ['收入', '支出'], right: 0, top: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+    grid: { left: 52, right: 12, top: 34, bottom: 24 },
+    xAxis: { type: 'category', data: DATA.months.map(m => m.slice(5) + '月'), ...AXIS },
+    yAxis: { type: 'value', ...AXIS, axisLabel: { ...AXIS.axisLabel, formatter: yiLabel } },
+    series: [
+      { name: '收入', type: 'line', smooth: true, symbolSize: 5, data: inc, areaStyle: { opacity: .12 } },
+      { name: '支出', type: 'line', smooth: true, symbolSize: 5, data: exp, areaStyle: { opacity: .12 } }
+    ]
+  }, true);
+}
+
+function renderRegion() {
+  const inc = DATA.regions.map(r => +DATA.detail.filter(d => d.r === r && d.d === 'income').reduce((s, d) => s + d.a, 0).toFixed(2));
+  const exp = DATA.regions.map(r => +DATA.detail.filter(d => d.r === r && d.d === 'expense').reduce((s, d) => s + d.a, 0).toFixed(2));
+  charts.cRegion.setOption({
+    ...BASE,
+    tooltip: { trigger: 'axis', valueFormatter: v => yi(v).toFixed(2) + ' 亿元' },
+    legend: { data: ['收入', '支出'], right: 0, top: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+    grid: { left: 52, right: 12, top: 34, bottom: 24 },
+    xAxis: { type: 'category', data: DATA.regions, ...AXIS },
+    yAxis: { type: 'value', ...AXIS, axisLabel: { ...AXIS.axisLabel, formatter: yiLabel } },
+    series: [
+      { name: '收入', type: 'bar', barWidth: 18, itemStyle: { borderRadius: [3, 3, 0, 0] }, data: inc },
+      { name: '支出', type: 'bar', barWidth: 18, itemStyle: { borderRadius: [3, 3, 0, 0] }, data: exp }
+    ]
+  }, true);
+}
+
+function renderItem(region) {
+  const rows = rowsFor(region).filter(d => d.d === 'expense');
+  const map = {};
+  rows.forEach(d => { map[d.i] = (map[d.i] || 0) + d.a; });
+  const data = Object.entries(map)
+    .map(([name, value]) => ({ name, value: +value.toFixed(2) }))
+    .sort((a, b) => b.value - a.value);
+  charts.cItem.setOption({
+    ...BASE,
+    tooltip: { trigger: 'item', valueFormatter: v => yi(v).toFixed(2) + ' 亿元' },
+    legend: { orient: 'vertical', right: 0, top: 'middle', itemWidth: 9, itemHeight: 9, textStyle: { fontSize: 11, color: '#5F5A53' } },
+    series: [{
+      type: 'pie', radius: ['46%', '72%'], center: ['38%', '52%'],
+      itemStyle: { borderColor: '#fff', borderWidth: 2 },
+      label: { show: false },
+      data
+    }]
+  }, true);
+}
+
+function renderQuality() {
+  const sevs = ['HIGH', 'MEDIUM'];
+  const colors = { HIGH: '#B3372F', MEDIUM: '#B57A18' };
+  const series = sevs.map(sev => ({
+    name: sev === 'HIGH' ? '高危' : '中危',
+    type: 'bar',
+    stack: 'q',
+    barWidth: 20,
+    itemStyle: { color: colors[sev], borderRadius: sev === 'MEDIUM' ? [3, 3, 0, 0] : 0 },
+    data: DATA.regions.map(r =>
+      DATA.issues.filter(i => i.r === r && i.sev === sev).reduce((s, i) => s + i.c, 0))
+  }));
+  charts.cQuality.setOption({
+    ...BASE,
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['高危', '中危'], right: 0, top: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11 } },
+    grid: { left: 42, right: 12, top: 34, bottom: 24 },
+    xAxis: { type: 'category', data: DATA.regions, ...AXIS },
+    yAxis: { type: 'value', minInterval: 1, ...AXIS },
+    series
+  }, true);
+}
+
+function renderAll(region) {
+  renderKPI(rowsFor(region));
+  renderMonthly(region);
+  renderRegion();
+  renderItem(region);
+  renderQuality();
+}
+
+sel.addEventListener('change', e => renderAll(e.target.value));
+renderAll('ALL');
+window.addEventListener('resize', () => Object.values(charts).forEach(c => c.resize()));
+</script>
+</body>
+</html>

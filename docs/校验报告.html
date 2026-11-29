@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>月报数据校验报告</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    background: #F7F7F5; color: #22201D; line-height: 1.6;
+    padding: 40px 20px 60px; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 940px; margin: 0 auto; }
+  h1 { font-size: 26px; color: #1F3A5F; letter-spacing: .5px; }
+  .sub { color: #6F6A63; font-size: 13px; margin: 6px 0 26px; }
+  h2 { font-size: 15px; color: #1F3A5F; margin: 30px 0 12px;
+        padding-bottom: 6px; border-bottom: 1px solid #E2DFD8; letter-spacing: .5px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 8px; }
+  .kpi { background: #fff; border: 1px solid #E6E3DD; border-radius: 12px; padding: 16px 18px; }
+  .kpi .v { font-size: 28px; font-weight: 700; color: #1F3A5F; line-height: 1.2; }
+  .kpi .l { font-size: 12px; color: #6F6A63; margin-top: 2px; }
+  .card { background: #fff; border: 1px solid #E6E3DD; border-radius: 12px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 600; color: #6F6A63; font-size: 12px;
+        padding: 10px 14px; background: #FBFAF8; border-bottom: 1px solid #E6E3DD; letter-spacing: .3px; }
+  td { padding: 10px 14px; border-bottom: 1px solid #F1EFEA; vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #1F3A5F; }
+  td.detail { font-size: 12px; color: #4A4A4A; }
+  td.neg { color: #B3372F; }
+  td.pos { color: #2F6F5E; }
+  td.barcell { width: 34%; }
+  .bar { background: #F1EFEA; border-radius: 4px; height: 8px; width: 100%; overflow: hidden; }
+  .bar span { display: block; height: 100%; border-radius: 4px; }
+  .sev { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px;
+          border-radius: 20px; letter-spacing: .3px; }
+  .note { background: #fff; border: 1px solid #E6E3DD; border-left: 3px solid #2F6F5E;
+           border-radius: 8px; padding: 14px 18px; font-size: 13.5px; margin-top: 10px; }
+  .note b { color: #2F6F5E; }
+  .foot { margin-top: 34px; font-size: 12px; color: #8A857D; }
+</style></head>
+<body><div class="wrap">
+
+  <h1>月报数据校验报告</h1>
+  <div class="sub">4 个地区 · 2026 年 1–12 月 · 生成于 2026-11-28 15:37 · 由 <code>src/04_html_report.py</code> 自动生成</div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="v">6</div><div class="l">校验规则</div></div>
+    <div class="kpi"><div class="v">12</div><div class="l">发现问题</div></div>
+    <div class="kpi"><div class="v">6</div><div class="l">合计不平</div></div>
+    <div class="kpi"><div class="v">3</div><div class="l">涉及地区</div></div>
+  </div>
+
+  <h2>规则命中情况</h2>
+  <div class="card"><table>
+    <thead><tr><th>规则</th><th>名称</th><th>级别</th><th class="num">问题数</th><th>分布</th></tr></thead>
+    <tbody><tr>
+          <td class="mono">R1</td>
+          <td>金额为空</td>
+          <td><span class="sev" style="background:#B3372F1a;color:#B3372F">HIGH</span></td>
+          <td class="num">2</td>
+          <td class="barcell"><div class="bar"><span style="width:33.3%;background:#B3372F"></span></div></td>
+        </tr>
+<tr>
+          <td class="mono">R2</td>
+          <td>重复行</td>
+          <td><span class="sev" style="background:#B57A181a;color:#B57A18">MEDIUM</span></td>
+          <td class="num">3</td>
+          <td class="barcell"><div class="bar"><span style="width:50.0%;background:#B57A18"></span></div></td>
+        </tr>
+<tr>
+          <td class="mono">R3</td>
+          <td>合计与明细不平</td>
+          <td><span class="sev" style="background:#B3372F1a;color:#B3372F">HIGH</span></td>
+          <td class="num">6</td>
+          <td class="barcell"><div class="bar"><span style="width:100.0%;background:#B3372F"></span></div></td>
+        </tr>
+<tr>
+          <td class="mono">R4</td>
+          <td>金额为负</td>
+          <td><span class="sev" style="background:#B3372F1a;color:#B3372F">HIGH</span></td>
+          <td class="num">0</td>
+          <td class="barcell"><div class="bar"><span style="width:0.0%;background:#B3372F"></span></div></td>
+        </tr>
+<tr>
+          <td class="mono">R5</td>
+          <td>指标缺失</td>
+          <td><span class="sev" style="background:#B57A181a;color:#B57A18">MEDIUM</span></td>
+          <td class="num">0</td>
+          <td class="barcell"><div class="bar"><span style="width:0.0%;background:#B57A18"></span></div></td>
+        </tr>
+<tr>
+          <td class="mono">R6</td>
+          <td>合计行重复</td>
+          <td><span class="sev" style="background:#B3372F1a;color:#B3372F">HIGH</span></td>
+          <td class="num">1</td>
+          <td class="barcell"><div class="bar"><span style="width:16.7%;background:#B3372F"></span></div></td>
+        </tr></tbody>
+  </table></div>
+  <div class="note">R4、R5 命中 <b>0</b> 条，不代表没跑——它们在规则字典 <code>qc.rule</code> 里定义着，报告从字典左连告警。若只从告警里统计规则数，这两条会从报告中消失，从而无法区分"没问题"与"没跑"。</div>
+
+  <h2>问题按地区分布</h2>
+  <div class="card"><table>
+    <thead><tr><th>地区</th><th class="num">问题数</th><th>分布</th></tr></thead>
+    <tbody><tr><td>伊犁州</td><td class="num">6</td>
+        <td class="barcell"><div class="bar"><span style="width:100.0%;background:#2F6F5E"></span></div></td></tr>
+<tr><td>乌鲁木齐市</td><td class="num">4</td>
+        <td class="barcell"><div class="bar"><span style="width:66.7%;background:#2F6F5E"></span></div></td></tr>
+<tr><td>吐鲁番市</td><td class="num">2</td>
+        <td class="barcell"><div class="bar"><span style="width:33.3%;background:#2F6F5E"></span></div></td></tr></tbody>
+  </table></div>
+
+  <h2>合计与明细不平（R3 核心规则）</h2>
+  <div class="card"><table>
+    <thead><tr><th>地区</th><th>月份</th><th>说明</th><th class="num">差额（万元）</th></tr></thead>
+    <tbody><tr>
+          <td class="mono">TLF</td>
+          <td>2026-07</td>
+          <td class="detail">expense：明细合计 13268.51，报送合计 13388.51（tlf_2026.csv）</td>
+          <td class="num pos">120.00</td>
+        </tr>
+<tr>
+          <td class="mono">TLF</td>
+          <td>2026-07</td>
+          <td class="detail">income：明细合计 12046.83，报送合计 12166.83（tlf_2026.csv）</td>
+          <td class="num pos">120.00</td>
+        </tr>
+<tr>
+          <td class="mono">WLMQ</td>
+          <td>2026-01</td>
+          <td class="detail">income：明细合计 47776.70，报送合计 85096.49（wlmq_2026.csv）</td>
+          <td class="num pos">37,319.79</td>
+        </tr>
+<tr>
+          <td class="mono">WLMQ</td>
+          <td>2026-05</td>
+          <td class="detail">expense：明细合计 50126.16，报送合计 105121.06（wlmq_2026.csv）</td>
+          <td class="num pos">54,994.90</td>
+        </tr>
+<tr>
+          <td class="mono">YLZ</td>
+          <td>2026-01</td>
+          <td class="detail">expense：明细合计 16874.90，报送合计 13952.70（ylz_2026.csv）</td>
+          <td class="num neg">-2,922.20</td>
+        </tr>
+<tr>
+          <td class="mono">YLZ</td>
+          <td>2026-01</td>
+          <td class="detail">income：明细合计 22829.98，报送合计 14647.48（ylz_2026.csv）</td>
+          <td class="num neg">-8,182.50</td>
+        </tr></tbody>
+  </table></div>
+  <div class="note">
+    <b>差额的符号本身就是诊断线索：</b>负差额 → 明细被重复计算；正差额且同月有金额为空 → 明细缺失；正差额且收入支出同额 → 上报的合计本身多算了。
+  </div>
+
+  <div class="foot">数据源：4 个地区 2026 年月报报送文件（模拟数据，问题类型与真实场景一致）　|　全流程可复跑：<code>00_gen_raw.py → 01_ingest.py → sql/10_load.sql → sql/20_checks.sql → 03_report.py</code></div>
+
+</div></body></html>
